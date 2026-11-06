@@ -1,0 +1,21 @@
+---
+layout: default
+title: 首页
+---
+<section class="hero">
+  <p class="eyebrow">A PERSONAL JOURNAL <span aria-hidden="true">—</span> GIZZY</p>
+  <h1>Somewhere,<br><em>quietly.</em></h1>
+  <p class="hero-description">一些想法，一些片刻。<br>还有那些尚未找到去处的文字。</p>
+</section>
+<section class="home-posts" aria-labelledby="recent-heading">
+  <div class="section-head"><div><p class="eyebrow">WRITINGS</p><h2 id="recent-heading">最近的文章</h2></div><a href="{{ '/archive/' | relative_url }}" class="section-link">全部文章 ↗</a></div>
+  {% for post in site.posts %}
+  <article class="post-row">
+    <time datetime="{{ post.date | date: '%Y-%m-%d' }}">{{ post.date | date: '%Y.%m.%d' }}</time>
+    <div class="post-copy"><div class="post-category">{{ post.category | default: '随笔' | escape }}</div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | normalize_whitespace | truncate: 135 }}</p></div>
+    <a href="{{ post.url | relative_url }}" class="post-arrow" aria-label="阅读：{{ post.title | escape }}">↗</a>
+  </article>
+  {% else %}
+  <p class="empty">这里还是空白，等第一篇文章慢慢出现。</p>
+  {% endfor %}
+</section>

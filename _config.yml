@@ -1,0 +1,22 @@
+title: "Gizzy"
+author: "Gizzy"
+description: "Notes from somewhere quiet."
+lang: "zh-CN"
+url: "https://gizzy-git.github.io"
+baseurl: ""
+markdown: kramdown
+permalink: /posts/:year/:month/:day/:title/
+future: false
+show_excerpts: true
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+exclude:
+  - README.md
+  - Gemfile
+  - Gemfile.lock
+  - .gitignore
+  - .pages.yml

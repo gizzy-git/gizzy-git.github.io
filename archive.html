@@ -1,0 +1,13 @@
+---
+layout: default
+title: 归档
+permalink: /archive/
+---
+<header class="page-head"><p class="eyebrow">ARCHIVE</p><h1>所有文章<span class="brand-dot">.</span></h1><p>那些留下来的文字。</p></header>
+<section class="archive">
+{% for post in site.posts %}
+  <div class="archive-row"><time datetime="{{ post.date | date: '%Y-%m-%d' }}">{{ post.date | date: '%Y.%m.%d' }}</time><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a><span aria-hidden="true">↗</span></div>
+{% else %}
+  <p class="empty">暂无公开文章。</p>
+{% endfor %}
+</section>

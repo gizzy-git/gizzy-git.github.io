@@ -1,0 +1,16 @@
+---
+layout: default
+---
+<article class="article">
+  <a class="back-link" href="{{ '/' | relative_url }}">← 返回首页</a>
+  <header class="article-header">
+    <p class="eyebrow">{{ page.category | default: 'JOURNAL' | escape }}</p>
+    <h1>{{ page.title | escape }}</h1>
+    <div class="post-meta">
+      <time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%Y.%m.%d' }}</time>
+      {% for tag in page.tags %}<span class="tag">#{{ tag | escape }}</span>{% endfor %}
+    </div>
+  </header>
+  <div class="article-body">{{ content }}</div>
+  <div class="post-tail"><a class="back-link" href="{{ '/archive/' | relative_url }}">← 阅读更多文章</a></div>
+</article>
