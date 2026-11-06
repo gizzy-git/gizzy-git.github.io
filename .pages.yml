@@ -1,0 +1,57 @@
+# Gizzy's writing dashboard: https://app.pagescms.org
+media:
+  input: assets/images
+  output: /assets/images
+  rename: safe
+
+settings:
+  content:
+    merge: true
+
+content:
+  - name: posts
+    label: 文章
+    type: collection
+    path: _posts
+    format: yaml-frontmatter
+    filename: "{year}-{month}-{day}-{title}.md"
+    view:
+      fields: [title, published, category]
+      primary: title
+      search: [title, category]
+    fields:
+      - name: title
+        label: 标题
+        type: string
+        required: true
+      - name: category
+        label: 分类
+        type: string
+      - name: tags
+        label: 标签
+        type: string
+        list: true
+      - name: published
+        label: 发布到网站（未开启时是公开仓库中的未发表文章）
+        type: boolean
+        default: false
+      - name: body
+        label: 正文
+        type: rich-text
+        options:
+          format: markdown
+          switcher: true
+  - name: about
+    label: 关于 Gizzy
+    type: file
+    path: about.md
+    format: yaml-frontmatter
+    operations:
+      delete: false
+    fields:
+      - name: title
+        label: 页面标题
+        type: string
+      - name: body
+        label: 关于页面正文
+        type: rich-text
