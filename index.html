@@ -9,10 +9,13 @@ title: 首页
 </section>
 <section class="home-posts" aria-labelledby="recent-heading">
   <div class="section-head"><div><p class="eyebrow">WRITINGS</p><h2 id="recent-heading">最近的文章</h2></div><a href="{{ '/archive/' | relative_url }}" class="section-link">全部文章 ↗</a></div>
-  {% for post in site.posts %}
+  {% assign pins = site.posts | where_exp: 'post', 'post.pinned == true' %}
+  {% assign regular = site.posts | where_exp: 'post', 'post.pinned != true' %}
+  {% assign ordered = pins | concat: regular %}
+  {% for post in ordered %}
   <article class="post-row">
     <time datetime="{{ post.date | date: '%Y-%m-%d' }}">{{ post.date | date: '%Y.%m.%d' }}</time>
-    <div class="post-copy"><div class="post-category">{% if post.featured == true %}★ 精选 · {% endif %}{{ post.category | default: '随笔' | escape }}</div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | normalize_whitespace | truncate: 135 }}</p></div>
+    <div class="post-copy"><div class="post-category">{% if post.pinned == true %}置顶 · {% endif %}{% if post.featured == true %}★ 精选 · {% endif %}{{ post.category | default: '随笔' | escape }}</div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | normalize_whitespace | truncate: 135 }}</p></div>
     <a href="{{ post.url | relative_url }}" class="post-arrow" aria-label="阅读：{{ post.title | escape }}">↗</a>
   </article>
   {% else %}
@@ -38,7 +41,9 @@ addEventListener('DOMContentLoaded',()=>{
   const frame=desk.querySelector('iframe');
   const status=frame?.contentDocument?.getElementById('saved')?.textContent||'';
   if(status.includes('失败')&&!confirm('本机保存失败，退出可能丢失内容。仍然退出？'))return;
-  desk.close();frame?.remove();button.focus();
+  const busy=frame?.contentDocument?.getElementById('cloudStatus')?.textContent||'';
+  if(/等待同步|正在同步/.test(busy)&&!confirm('云端同步尚未完成。仅保留本机副本并退出？'))return;
+  desk.close();frame?.remove();button.focus();window.dispatchEvent(new Event('gizzy-refresh'));
  }
  button.onclick=enter;document.getElementById('readMode').onclick=exit;
  document.getElementById('hideOwner').onclick=()=>{exit();if(!desk.open)remember(false)};
