@@ -42,7 +42,7 @@ addEventListener('DOMContentLoaded',()=>{
   const status=frame?.contentDocument?.getElementById('saved')?.textContent||'';
   if(status.includes('失败')&&!confirm('本机保存失败，退出可能丢失内容。仍然退出？'))return;
   const busy=frame?.contentDocument?.getElementById('cloudStatus')?.textContent||'';
-  if(/等待同步|正在同步/.test(busy)&&!confirm('云端同步尚未完成。仅保留本机副本并退出？'))return;
+  if((frame?.contentWindow?.editorBusy?.()||/等待同步|正在同步/.test(busy))&&!confirm('云端同步尚未完成。仅保留本机副本并退出？'))return;
   desk.close();frame?.remove();button.focus();window.dispatchEvent(new Event('gizzy-refresh'));
  }
  button.onclick=enter;document.getElementById('readMode').onclick=exit;
