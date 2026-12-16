@@ -12,8 +12,8 @@ body{max-width:1560px;margin:auto;padding:0 4vw;font-size:14px}header,nav,footer
 </style></head><body>
 <header><a href="/" class="brand push">Gizzy<span class="brand-dot">.</span></a><button id="new">＋ 新建</button><select id="drafts" aria-label="本机草稿"></select><button id="open">打开文章</button><button id="export">导出 .md</button><button id="connect">连接 GitHub</button><button id="publish">发布 ↗</button><button id="manage">文章管理</button></header>
 <aside id="manager" hidden>
-<div class="row"><strong>文章管理</strong><input type="search" id="find" placeholder="按标题或文件名查找"><button id="refresh">刷新列表</button><button id="fold">收起</button></div>
-<div id="items"></div><div id="feedback" role="status"></div>
+<div class="row"><button id="activePosts" aria-pressed="true">文章</button><button id="bin" aria-pressed="false">回收站</button><input type="search" id="find" placeholder="按标题或文件名查找"><button id="refresh">刷新列表</button><button id="fold">收起</button></div>
+<div id="items"></div><div id="nothing"></div><div id="feedback" role="status"></div>
 </aside>
 <style>
 #manager{padding:18px 0;border-bottom:1px solid var(--hairline)}#items{max-height:35vh;overflow:auto;margin:12px 0}#items div{padding:9px 0;border-top:1px solid var(--hairline);gap:3px}#items strong{color:var(--ink);font-size:16px;flex:1 1 220px;overflow-wrap:anywhere}#feedback{color:#854731}#items button:last-child{color:#963e31}.quiet #manager{display:none}#star{width:auto}
@@ -88,7 +88,7 @@ for(const [k,v] of Object.entries(snippets))$(k).onclick=()=>insert(...v);
 const repo='gizzy-git/gizzy-git.github.io',base='https://api.github.com/repos/'+repo;
 async function api(path,payload,method){
  const res=await fetch(base+path,{method:method||(payload?'PUT':'GET'),redirect:'error',cache:'no-store',headers:{Accept:'application/vnd.github+json',...(token?{Authorization:'Bearer '+token}:{}),...(payload?{'Content-Type':'application/json'}:{})},body:payload?JSON.stringify({...payload,branch:'main'}):undefined});
- if(!res.ok)throw Error(({401:'令牌无效或已过期',403:'请检查令牌的仓库权限或 API 限额',404:'未找到文件或无权访问',409:'版本冲突，请先导出，再重新打开最新文章',422:'文件名冲突或参数有误，请先导出备份'})[res.status]||'GitHub '+res.status);
+ if(!res.ok)throw Object.assign(Error(({401:'令牌无效或已过期',403:'请检查令牌的仓库权限或 API 限额',404:'未找到文件或无权访问',409:'版本冲突，请先导出，再重新打开最新文章',422:'文件名冲突或参数有误，请先导出备份'})[res.status]||'GitHub '+res.status),{status:res.status});
  return res.json();
 }
 function action(id,fn){$(id).onclick=async()=>{
@@ -115,10 +115,11 @@ action('open',async()=>{
 });
 $('close').onclick=()=>$('library').close();
 action('load',async()=>{
- const name=$('posts').value;$('library').close();show(await readArticle(name));save();
+ const name=$('posts').value;$('library').close();const article=await readArticle(name);if(article.meta.gizzy_trash)throw Error('请先在文章管理的回收站恢复此文');show(article);save();
 });
 async function readArticle(name){
  const file=await api(postPath(name)+'?ref=main');
+ if(!file.content)throw Error('无法读取文章内容');
  const raw=new TextDecoder().decode(Uint8Array.from(atob(file.content),c=>c.charCodeAt(0))).replace(/\r\n/g,'\n');
  const parts=raw.match(/^---\n([\s\S]*?)\n---[ \t]*\n([\s\S]*)$/);if(!parts)throw Error('未识别文章头部，未修改文件');
  const meta=jsyaml.load(parts[1],{schema:jsyaml.JSON_SCHEMA})||{};
@@ -152,7 +153,24 @@ $('file').onchange=async()=>{
 
 const catalog=new Map(Array.from($('catalog').content.querySelectorAll('span'),x=>[x.dataset.name,{title:x.textContent,star:x.dataset.star==='true'}]));
 const feedback=s=>$('feedback').textContent=s;
-function filterRows(){for(const row of $('items').children)row.style.display=row.dataset.search.includes($('find').value.trim().toLowerCase())?'':'none'}
+let inBin=false;
+const records=new Map();
+function switchView(bin){
+ inBin=bin;$('find').value='';
+ $('activePosts').setAttribute('aria-pressed',String(!bin));$('bin').setAttribute('aria-pressed',String(bin));
+ filterRows();feedback(bin?'回收站不会自动清空。文件与历史在公开仓库中仍可见。':'点击「移入回收站」即可下架，部署后生效。');
+}
+function filterRows(){
+ let count=0,shown=0;
+ for(const row of $('items').children){
+ const trashed=row.dataset.bin==='yes';if(trashed)count++;
+ const visible=trashed===inBin&&row.dataset.search.includes($('find').value.trim().toLowerCase());
+ row.style.display=visible?'':'none';if(visible)shown++;
+ }
+ $('bin').textContent='回收站 · '+count;$('activePosts').textContent='文章 · '+($('items').children.length-count);
+ $('nothing').textContent=shown?'':$('find').value?'没有匹配的文章':inBin?'回收站是空的':'暂无文章';
+}
+$('activePosts').onclick=()=>switchView(false);$('bin').onclick=()=>switchView(true);
 $('find').oninput=filterRows;
 $('fold').onclick=()=>$('manager').hidden=true;
 $('manage').onclick=()=>{if(connected())listArticles()};
@@ -163,13 +181,22 @@ async function listArticles(){
  const version=++revision;
  $('manager').hidden=false;feedback('正在读取文章…');$('items').replaceChildren();
  try{
- const files=await api('/contents/_posts?ref=main');if(version!==revision||!token)return;
+ const files=await api('/contents/_posts?ref=main').catch(e=>{if(e.status===404)return [];throw e});if(version!==revision||!token)return;
  for(const f of files.filter(x=>x.type==='file'&&/\.m(arkdown|d)$/i.test(x.name)).reverse()){
- const name=f.name,info=catalog.get(name)||{title:name,star:null};
+ const name=f.name;let info=records.get(name);
+ if(info?.sha!==f.sha){
+  try{const a=await readArticle(name);if(version!==revision||!token)return;
+   info={sha:a.sha,title:a.title,star:a.meta.featured===true,trash:!!a.meta.gizzy_trash};records.set(name,info);
+  }catch(e){if(version!==revision||!token)return;info={title:name,problem:e.message}}
+ }
  const row=document.createElement('div');row.className='row';row.dataset.search=(name+' '+info.title).toLowerCase();
  const label=document.createElement('strong');label.textContent=info.title;label.title=name;row.append(label);
  const date=document.createElement('span');date.textContent=name.slice(0,10);row.append(date);
- for(const kind of ['编辑','标记','删除']){
+ row.dataset.bin=info.trash?'yes':'no';
+ function redraw(){
+ row.replaceChildren(label,date);
+ if(info.problem){row.append(info.problem);return}
+ for(const kind of row.dataset.bin==='yes'?['恢复','永久删除']:['编辑','标记','移入回收站']){
  const btn=document.createElement('button');btn.textContent=kind==='标记'?(info.star===null?'切换精选':info.star?'★ 取消精选':'☆ 精选'):kind;
  btn.onclick=async()=>{
  if(!token||!saved)return feedback('请先连接并保存本机草稿');
@@ -178,11 +205,31 @@ async function listArticles(){
  feedback('正在读取最新版本…');const data=await readArticle(name);
  if(data.sha!==f.sha)throw Error('文章已有更新，请刷新列表再操作');
  if(kind==='编辑'){show(data);save();$('manager').hidden=true;return}
- if(kind==='删除'){
- if(prompt('从网站及 main 分支删除《'+data.title+'》？历史版本仍在 GitHub 中。\n'+name+'\n请输入「删除」确认。')!=='删除')return feedback('已取消');
- await api(postPath(name),{sha:f.sha,message:'Remove '+name},'DELETE');row.remove();catalog.delete(name);
- if(draft.name===name){delete draft.name;delete draft.sha;show(draft);save()}
- feedback('已删除，等待网站部署。本机草稿仍保留。');return;
+  if(kind==='移入回收站'||kind==='恢复'){
+ const trash=kind==='移入回收站';
+ const meta={...data.meta};
+ if(trash){
+  if(meta.gizzy_trash)throw Error('请刷新列表');meta.gizzy_trash={moved:new Date().toISOString(),original:Object.hasOwn(meta,'published')?{published:meta.published}:{}};
+  meta.published=false;
+ }else{
+  const old=meta.gizzy_trash.original;
+  delete meta.gizzy_trash;delete meta.published;
+  if(Object.hasOwn(old,'published'))meta.published=old.published;
+ }
+ const source='---\n'+jsyaml.dump(meta,{lineWidth:-1,noRefs:true})+'---\n'+data.body;
+ const result=await api(postPath(name),{sha:f.sha,message:(trash?'Trash ':'Restore ')+name,content:encode(new TextEncoder().encode(source))});
+ if(draft.name===name&&draft.sha===f.sha){
+  if(trash){delete draft.name;delete draft.sha;show(draft);save()}
+  else{draft.sha=result.content.sha;draft.meta=meta;save()}
+ }
+ records.set(name,{sha:result.content.sha,title:data.title,star:!!meta.featured,trash});
+ f.sha=result.content.sha;row.dataset.bin=trash?'yes':'no';redraw();filterRows();
+ feedback(trash?'已移入回收站，可在「回收站」点恢复。部署后下架。':'已恢复原发布状态，等待部署。');return;
+ }
+ if(kind==='永久删除'){
+ if(!data.meta.gizzy_trash?.moved||data.meta.published!==false||!confirm('从 main 分支永久删除《'+data.title+'》？\n回收站将无法恢复。GitHub 历史和本机副本仍保留。'))return feedback('已取消');
+ await api(postPath(name),{sha:f.sha,message:'Delete trashed post '+name},'DELETE');row.remove();records.delete(name);catalog.delete(name);filterRows();
+ feedback('已从回收站删除。');return;
  }
  const star=data.meta.featured!==true;
  if(!confirm('确认'+(star?'将文章标为精选':'取消精选')+'？\n'+data.title+'\n'+name))return feedback('已取消');
@@ -193,9 +240,10 @@ async function listArticles(){
  }catch(e){feedback(e.message)}finally{controls.forEach(x=>x.disabled=false);$('date').disabled=!!draft.name}
  };row.append(btn);
  }
- $('items').append(row);
  }
- filterRows();feedback($('items').children.length?'共 '+$('items').children.length+' 篇 · 精选标记会在首页公开显示':'暂无文章，点击「新建」开始写作');
+ redraw();$('items').append(row);row.style.display=(!!info.trash===inBin)?'':'none';
+ }
+ filterRows();feedback(inBin?'回收站不会自动清空，公开仓库仍保留文件。':'移入回收站后可恢复，精选标记公开显示。');
  }catch(e){feedback(e.message)}
 }
 $('star').onchange=()=>{draft.meta.featured=$('star').checked;save()};
