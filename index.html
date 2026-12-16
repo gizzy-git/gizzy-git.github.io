@@ -32,7 +32,7 @@ addEventListener('DOMContentLoaded',()=>{
  try{button.hidden=localStorage.getItem('gizzy.ownerShortcut')!=='on'}catch{}
  function enter(){
   if(desk.open)return;
-  remember(true);const frame=document.createElement('iframe');frame.title='写作与文章管理';frame.src='/write/?manage';desk.append(frame);desk.showModal();
+  remember(true);const frame=document.createElement('iframe');frame.title='写作与文章管理';frame.src='/write/?manage&v={{ site.time | date: '%s' }}';desk.append(frame);desk.showModal();
  }
  function exit(){
   const frame=desk.querySelector('iframe');
