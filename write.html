@@ -60,7 +60,7 @@ function save(){
  return saved;
 }
 function show(d={}){
- clearTimeout(syncTimer);notice('');$('pin').checked=!!d.meta?.pinned;$('autoSync').checked=!!d.autoSync;
+ notice('');$('pin').checked=!!d.meta?.pinned;$('autoSync').checked=!!d.autoSync;
  draft={id:crypto.randomUUID(),date:today(),meta:{},...d};
  for(const k of fields)$(k).value=draft[k]||'';
  $('star').checked=draft.meta.featured===true;$('source').textContent=draft.name||'本机草稿';$('date').disabled=!!draft.name;
@@ -83,7 +83,7 @@ function preview(){
 for(const k of fields)$(k).oninput=()=>{save();preview()};
 $('new').onclick=()=>{if(saved){$('manager').hidden=true;show();$('drafts').value='';$('title').focus()}};
 $('drafts').onchange=e=>{if(saved&&e.target.value)show(JSON.parse(localStorage[prefix+e.target.value]))};
-window.addEventListener('beforeunload',e=>{if(!saved){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(!saved||timers.size||syncing){e.preventDefault();e.returnValue=''}});
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();save()}});
 $('quiet').onclick=()=>{$('quiet').textContent=document.body.classList.toggle('quiet')?'退出专注':'专注写作';body.focus()};
 function insert(left,sample,right=''){
@@ -124,7 +124,7 @@ $('forget').onclick=()=>{localStorage.removeItem(vault);vaultState();$('authErro
 $('unlock').onkeydown=e=>{if(e.key==='Enter')$('verify').click()};
 $('auth').onclose=()=>{$('key').value=$('unlock').value='';$('authError').textContent='';$('rememberKey').checked=false};
 $('cancel').onclick=()=>$('auth').close();
-$('connect').onclick=()=>{if(token){token='';revision++;$('manager').hidden=true;$('items').replaceChildren();$('connect').textContent='连接 GitHub';clearTimeout(syncTimer);notice('已断开，自动同步暂停');msg('已断开')}else $('auth').showModal()};
+$('connect').onclick=()=>{if(token){token='';revision++;$('manager').hidden=true;$('items').replaceChildren();$('connect').textContent='连接 GitHub';stopTimers();notice('已断开，自动同步暂停');msg('已断开')}else $('auth').showModal()};
 action('verify',async()=>{
  const input=$('key').value.trim(),pass=$('unlock').value,remember=$('rememberKey').checked;
  $('authError').textContent='正在验证…';
@@ -153,22 +153,28 @@ async function cloudWrite(dir,id,obj,sha){
  await privateCheck();const data=enc.encode(JSON.stringify(obj));if(data.length>965000)throw Error('单稿超过 940 KB，请压缩图片或拆分文章');
  return privateAPI(cloudPath(dir,id),{message:'Update '+dir,sha,content:encode(data)})
 }
-let syncTimer,syncing=false;
-function queueSync(){clearTimeout(syncTimer);if(token&&draft.autoSync){notice('等待同步…');syncTimer=setTimeout(syncNow,4000)}}
-async function syncNow(){
- if(!token||syncing){if(syncing)queueSync();return}
- const d=draft;if(!d.title&&!d.body)return notice('请先写下内容');
- syncing=true;notice('正在同步…');
+const timers=new Map(),pending=new Set();let syncing=false;
+window.editorBusy=()=>timers.size>0||syncing;
+function stopTimers(){for(const timer of timers.values())clearTimeout(timer);timers.clear()}
+function cancelTimer(id){clearTimeout(timers.get(id));timers.delete(id)}
+function plan(d){cancelTimer(d.id);timers.set(d.id,setTimeout(()=>{timers.delete(d.id);syncNow(d)},4000))}
+function queueSync(){cancelTimer(draft.id);if(token&&draft.autoSync){notice('等待同步…');plan(draft)}}
+async function syncNow(d=draft){
+ if(!token)return;
+ if(pending.has(d.id)){plan(d);return}
+ if(!d.title&&!d.body)return notice('请先写下内容');
+ pending.add(d.id);syncing=true;if(d===draft)notice('正在同步…');
  try{
  const {cloudSha,autoSync,...copy}=d;
  const r=await cloudWrite('drafts',d.id,{...copy,updated:new Date().toISOString()},cloudSha);
  d.cloudSha=r.content.sha;
+ if(d!==draft&&draft.id===d.id&&draft.cloudSha===cloudSha)draft.cloudSha=d.cloudSha;
  const latest=JSON.parse(localStorage.getItem(prefix+d.id)||'null');if(latest&&latest.cloudSha===cloudSha)localStorage.setItem(prefix+d.id,JSON.stringify({...latest,cloudSha:d.cloudSha}));
- if(d===draft)notice('已同步至私有仓库 · '+new Date().toLocaleTimeString());
- }catch(e){if([409,422].includes(e.status)){d.autoSync=false;if(d===draft)$('autoSync').checked=false;notice('云端已更改，已停止覆盖。打开私有草稿获取新版，本机副本仍在。')}else notice(e.message)}finally{syncing=false}
+ if(d===draft&&!timers.has(d.id))notice('已同步至私有仓库 · '+new Date().toLocaleTimeString());
+ }catch(e){if([409,422].includes(e.status)){d.autoSync=false;cancelTimer(d.id);if(d===draft)$('autoSync').checked=false;notice('云端已更改，已停止覆盖。打开私有草稿获取新版，本机副本仍在。')}else notice(e.message)}finally{pending.delete(d.id);syncing=pending.size>0}
 }
 $('autoSync').onchange=()=>{draft.autoSync=$('autoSync').checked;save();if(draft.autoSync&&!token)connected();if(!draft.autoSync)notice('自动同步已关闭')};
-$('cloudSave').onclick=()=>{if(connected()){save();clearTimeout(syncTimer);syncNow()}};
+$('cloudSave').onclick=()=>{if(connected()){save();cancelTimer(draft.id);syncNow()}};
 
 async function remoteList(dir){
  if(!connected())return;
@@ -182,11 +188,11 @@ async function remoteList(dir){
  if(!loading.isConnected)return;
  const row=el('div','');el('strong',obj.title||'未命名',row);el('p',new Date(obj.updated||obj.at).toLocaleString(),row);
  if(dir==='drafts')btn('打开并继续编辑',()=>{
- if(!saved||syncing)throw Error('本机草稿未保存或正在同步，请稍后再试');
+ if(!saved||syncing||timers.size)throw Error('本机草稿未保存或正在同步，请稍后再试');
  const id=file.name.slice(0,-5);if(obj.id!==id)throw Error('草稿标识有误');
  const previous=localStorage.getItem(prefix+id);
  if(previous){const old=JSON.parse(previous);old.id=crypto.randomUUID();delete old.cloudSha;old.autoSync=false;old.title='本机备份 · '+old.title;localStorage.setItem(prefix+old.id,JSON.stringify(old))}
- show({...obj,cloudSha:item.sha,autoSync:true});tool.close();$('manager').hidden=true;draft.autoSync=false;save();draft.autoSync=true;notice('已读取私有草稿');
+ show({...obj,cloudSha:item.sha,autoSync:true});tool.close();$('manager').hidden=true;save();cancelTimer(draft.id);notice('已读取私有草稿');
  },row);
  else btn('取消计划',async()=>{if(!confirm('取消这次定时发布？已经开始的发布可能无法撤回。'))return;await privateAPI(path,{sha:item.sha,message:'Cancel scheduled post'},'DELETE');row.remove()},row)
  }
@@ -197,7 +203,7 @@ $('schedule').onclick=()=>{
  if(!connected())return;save();panel('定时发布 · 保存当前版本');
  el('p','按设备本地时间选择。每小时第 17 分钟检查，可能延迟。后续修改不会改变此快照。要改时间请先取消原计划。');
  const link=el('a','先在私有仓库设置 PUBLISH_TOKEN（公开站点仓库的 Contents 读写令牌）↗');link.href='https://github.com/gizzy-git/gizzy-drafts/settings/secrets/actions/new';link.target='_blank';link.rel='noopener';
- const time=el('input','');time.type='datetime-local';time.setAttribute('aria-label','计划时间');
+ el('p','定时计划自动发布需先设置上述密钥。单篇仅保留一个计划，取消后可重新安排。');const time=el('input','');time.type='datetime-local';time.setAttribute('aria-label','计划时间');
  btn('加入私有队列',async()=>{
  if(!draft.title.trim()||!draft.body.trim()||!draft.date||draft.name===example)throw Error('请填写正式文章的标题、正文和日期');
  const when=new Date(time.value);if(!(when>Date.now()))throw Error('请选择未来时间');
