@@ -1,4 +1,8 @@
 ---
+published: false
+gizzy_trash:
+  moved: "2026-12-16T22:01:38.384Z"
+  original: {}
 layout: post
 title: 一串分数里，怎么藏着圆周率？
 category: 数学史 · 排版测试
