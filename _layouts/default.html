@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="{{ site.lang | default: 'zh-CN' }}">
 <head>
+  <meta name="gizzy-build" content="{{ site.time | date: '%s' }}">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#f5f5f2">
@@ -36,5 +37,30 @@
     <main id="content">{{ content }}</main>
     <footer class="site-footer"><span>© {{ site.time | date: '%Y' }} Gizzy</span><span>Notes from somewhere quiet.</span></footer>
   </div>
+<script>
+(()=>{
+ const build=Number(document.querySelector('meta[name="gizzy-build"]').content);
+ const index=['/','/index.html','/archive/'].includes(location.pathname);
+ let checking=false;
+ async function refresh(){
+  if(checking||document.hidden||document.querySelector('dialog[open]')||!navigator.onLine)return;
+  checking=true;
+  try{
+   const url=new URL(location.href);url.hash='';url.searchParams.set('_check',Date.now());
+   const response=await fetch(url,{cache:'no-store'});
+   if(response.status===404&&!index){location.replace('/?v='+Date.now());return}
+   if(!response.ok)return;
+   const m=(await response.text()).match(/name="gizzy-build" content="(\d+)"/);
+   if(m&&Number(m[1])>build&&!document.querySelector('dialog[open]')){
+    const dest=new URL(location.href);dest.searchParams.set('v',m[1]);location.replace(dest);
+   }
+  }catch{}finally{checking=false}
+ }
+ addEventListener('pageshow',refresh);addEventListener('gizzy-refresh',refresh);
+ addEventListener('storage',e=>{if(e.key==='gizzy.live')refresh()});
+ document.addEventListener('visibilitychange',refresh);
+ if(index)setInterval(refresh,90000);
+})();
+</script>
 </body>
 </html>
