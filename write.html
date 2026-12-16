@@ -12,7 +12,7 @@ body{max-width:1560px;margin:auto;padding:0 4vw;font-size:14px}header,nav,footer
 </style></head><body>
 <header><a href="/" class="brand push">Gizzy<span class="brand-dot">.</span></a><button id="new">＋ 新建</button><select id="drafts" aria-label="本机草稿"></select><button id="open">打开文章</button><button id="export">导出 .md</button><button id="connect">连接 GitHub</button><button id="publish">发布 ↗</button><button id="manage">文章管理</button></header>
 <aside id="manager" hidden>
-<div class="row"><button id="activePosts" aria-pressed="true">文章</button><button id="bin" aria-pressed="false">回收站</button><input type="search" id="find" placeholder="按标题或文件名查找"><button id="refresh">刷新列表</button><button id="fold">收起</button></div>
+<div class="row"><button id="activePosts" aria-pressed="true">文章</button><button id="bin" aria-pressed="false">回收站</button><input type="search" id="find" placeholder="搜索文章或示例页"><button id="refresh">刷新列表</button><button id="fold">收起</button></div>
 <div id="items"></div><div id="nothing"></div><div id="feedback" role="status"></div>
 </aside>
 <style>
@@ -24,7 +24,7 @@ body{max-width:1560px;margin:auto;padding:0 4vw;font-size:14px}header,nav,footer
 <div class="row"><input id="date" type="date" aria-label="日期"><input id="category" placeholder="分类 · 随笔"><input id="tags" placeholder="标签，用逗号分隔"><label><input id="star" type="checkbox"> 首页精选</label><span id="source"></span></div>
 <nav><button id="h">标题</button><button id="bold"><b>B</b></button><button id="quote">引用</button><button id="inline">𝑥² 行内</button><button id="block">∑ 公式</button><button id="align">多行对齐</button><button id="image">图片</button><button id="upload">上传图片</button><span class="push"></span><button id="quiet">专注写作</button></nav>
 <main><section><small>MARKDOWN　/　正文</small><textarea id="body" spellcheck="false" aria-label="正文" placeholder="从第一句话开始。&#10;&#10;行内公式 $E=mc^2$，独立公式用两行 $$ 包围。"></textarea></section><section><small>PREVIEW　/　实时预览</small><div id="paper"><h1 id="heading"></h1><div id="out" class="article-body"></div></div></section></main>
-<footer><span id="count"></span><span class="push" id="saved"></span><span role="status" id="note"></span><a href="/math-preview/" target="_blank" rel="noopener">查看公式示例 ↗</a></footer>
+<footer><span id="count"></span><span class="push" id="saved"></span><span role="status" id="note"></span>{% endraw %}{% assign preview_page = site.pages | where: 'path', 'math-preview.md' | first %}{% if preview_page and preview_page.published != false %}<a href="/math-preview/" target="_blank" rel="noopener">查看公式示例 ↗</a>{% endif %}{% raw %}</footer>
 <dialog id="auth"><h2>连接 GitHub</h2>写作和导出无需登录。发布时请<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建短期细粒度令牌</a>，仅选择 gizzy-git.github.io 仓库，授予 Contents 读写权限。令牌仅在本页内存中使用，刷新后失效。<input type="password" id="key" autocomplete="off" placeholder="github_pat_…"><button id="verify">连接</button><button id="cancel">取消</button></dialog>
 <dialog id="library"><h2>仓库文章</h2><select id="posts" style="max-width:100%;width:100%"></select><p>打开时创建一个新的本机副本。</p><button id="load">打开</button><button id="close">取消</button></dialog><input type="file" hidden id="file" accept="image/png,image/jpeg,image/webp,image/gif">
 <script>window.MathJax={startup:{typeset:false},tex:{inlineMath:[['$','$'],['\\(','\\)']],packages:{'[-]':['require','autoload']}},svg:{fontCache:'local'}};</script>
@@ -106,7 +106,8 @@ action('verify',async()=>{
  }catch(e){token='';throw e}
 });
 function connected(){if(token)return true;msg('连接后请再次操作');$('auth').showModal();return false}
-const postPath=n=>'/contents/_posts/'+encodeURIComponent(n);
+const example='math-preview.md';
+const postPath=n=>n===example?'/contents/math-preview.md':'/contents/_posts/'+encodeURIComponent(n);
 action('open',async()=>{
  if(!saved)throw Error('请先导出再切换');
  const list=(await api('/contents/_posts?ref=main')).filter(x=>x.type==='file'&&/\.m(arkdown|d)$/i.test(x.name)).reverse();
@@ -136,7 +137,7 @@ function encode(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fro
 action('publish',async()=>{
  save();if(!draft.title.trim()||!draft.body.trim()||!draft.date)throw Error('请填写标题、日期和正文');
  if(!connected())return;
- const name=filename();if(!confirm('确认将《'+draft.title+'》公开写入 '+repo+' 的 main 分支？\n_posts/'+name+'\n仅发布自己信任的内容。'))return msg('取消发布');
+ const name=filename();if(!confirm('确认将《'+draft.title+'》公开写入 '+repo+' 的 main 分支？\n'+(name===example?'':'_posts/')+name+'\n仅发布自己信任的内容。'))return msg('取消发布');
  const result=await api(postPath(name),{message:'Publish '+draft.title,content:encode(new TextEncoder().encode(markdown(true))),sha:draft.sha});
  draft.name=name;draft.sha=result.content.sha;catalog.set(name,{title:draft.title,star:!!draft.meta.featured});$('manager').hidden=true;$('source').textContent=name;$('publish').textContent='更新发布 ↗';save();msg('已提交 '+result.commit.sha.slice(0,7)+' · 等待 Pages 部署');
 });
@@ -182,6 +183,13 @@ async function listArticles(){
  $('manager').hidden=false;feedback('正在读取文章…');$('items').replaceChildren();
  try{
  const files=await api('/contents/_posts?ref=main').catch(e=>{if(e.status===404)return [];throw e});if(version!==revision||!token)return;
+ try{
+  const a=await readArticle(example);
+  if(version!==revision||!token)return;
+  records.set(example,{sha:a.sha,title:a.title,star:false,trash:!!a.meta.gizzy_trash});
+  files.unshift({name:example,type:'file',sha:a.sha});
+ }catch(e){if(e.status!==404)throw e}
+ if(version!==revision||!token)return;
  for(const f of files.filter(x=>x.type==='file'&&/\.m(arkdown|d)$/i.test(x.name)).reverse()){
  const name=f.name;let info=records.get(name);
  if(info?.sha!==f.sha){
@@ -191,12 +199,12 @@ async function listArticles(){
  }
  const row=document.createElement('div');row.className='row';row.dataset.search=(name+' '+info.title).toLowerCase();
  const label=document.createElement('strong');label.textContent=info.title;label.title=name;row.append(label);
- const date=document.createElement('span');date.textContent=name.slice(0,10);row.append(date);
+ const date=document.createElement('span');date.textContent=name===example?'独立测试页':name.slice(0,10);row.append(date);
  row.dataset.bin=info.trash?'yes':'no';
  function redraw(){
  row.replaceChildren(label,date);
  if(info.problem){row.append(info.problem);return}
- for(const kind of row.dataset.bin==='yes'?['恢复','永久删除']:['编辑','标记','移入回收站']){
+ for(const kind of row.dataset.bin==='yes'?['恢复','永久删除']:name===example?['编辑','移入回收站']:['编辑','标记','移入回收站']){
  const btn=document.createElement('button');btn.textContent=kind==='标记'?(info.star===null?'切换精选':info.star?'★ 取消精选':'☆ 精选'):kind;
  btn.onclick=async()=>{
  if(!token||!saved)return feedback('请先连接并保存本机草稿');
@@ -247,7 +255,7 @@ async function listArticles(){
  }catch(e){feedback(e.message)}
 }
 $('star').onchange=()=>{draft.meta.featured=$('star').checked;save()};
-if(location.search==='?manage')$('auth').showModal();
+if(new URLSearchParams(location.search).has('manage'))$('auth').showModal();
 
 try{show(JSON.parse(localStorage[prefix+localStorage.gizzyCurrent]||'{}'));menu()}catch{show();msg('无法读取本机草稿，请及时导出')}
 })();
