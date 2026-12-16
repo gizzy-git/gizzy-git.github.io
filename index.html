@@ -12,10 +12,39 @@ title: 首页
   {% for post in site.posts %}
   <article class="post-row">
     <time datetime="{{ post.date | date: '%Y-%m-%d' }}">{{ post.date | date: '%Y.%m.%d' }}</time>
-    <div class="post-copy"><div class="post-category">{{ post.category | default: '随笔' | escape }}</div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | normalize_whitespace | truncate: 135 }}</p></div>
+    <div class="post-copy"><div class="post-category">{% if post.featured == true %}★ 精选 · {% endif %}{{ post.category | default: '随笔' | escape }}</div><h3><a href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3><p>{{ post.excerpt | strip_html | normalize_whitespace | truncate: 135 }}</p></div>
     <a href="{{ post.url | relative_url }}" class="post-arrow" aria-label="阅读：{{ post.title | escape }}">↗</a>
   </article>
   {% else %}
   <p class="empty">这里还是空白，等第一篇文章慢慢出现。</p>
   {% endfor %}
 </section>
+
+<style>
+#ownerMode{background:none;border:0;font:inherit;color:inherit;cursor:pointer;padding:0}#desk{padding:0;border:0;width:100%;height:100dvh;max-width:none;max-height:none;background:var(--bg);color:inherit}#desk[open]{display:flex;flex-direction:column}#desk iframe{flex:1;border:0;width:100%;min-height:0}#desk div{padding:9px 4vw;background:#314f48;color:white;font-size:13px;display:flex;align-items:center;gap:14px}#desk button{background:none;border:0;cursor:pointer;color:inherit;font:inherit}#desk button:first-of-type{margin-left:auto}body:has(#desk[open]){overflow:hidden}
+</style>
+<dialog id="desk" aria-label="管理模式"><div>Gizzy　/　管理模式<button id="hideOwner">隐藏入口</button><button id="readMode">返回阅读 ×</button></div></dialog>
+<script>
+addEventListener('DOMContentLoaded',()=>{
+ const desk=document.getElementById('desk'),nav=document.querySelector('.navigation');
+ const button=document.createElement('button');button.id='ownerMode';button.textContent='管理';button.hidden=true;nav.append(button);
+ function remember(yes){button.hidden=!yes;try{localStorage.setItem('gizzy.ownerShortcut',yes?'on':'off')}catch{}}
+ try{button.hidden=localStorage.getItem('gizzy.ownerShortcut')!=='on'}catch{}
+ function enter(){
+  if(desk.open)return;
+  remember(true);const frame=document.createElement('iframe');frame.title='写作与文章管理';frame.src='/write/?manage';desk.append(frame);desk.showModal();
+ }
+ function exit(){
+  const frame=desk.querySelector('iframe');
+  const status=frame?.contentDocument?.getElementById('saved')?.textContent||'';
+  if(status.includes('失败')&&!confirm('本机保存失败，退出可能丢失内容。仍然退出？'))return;
+  desk.close();frame?.remove();button.focus();
+ }
+ button.onclick=enter;document.getElementById('readMode').onclick=exit;
+ document.getElementById('hideOwner').onclick=()=>{exit();if(!desk.open)remember(false)};
+ desk.oncancel=e=>{e.preventDefault();exit()};
+ function hash(){if(location.hash==='#admin'){history.replaceState(null,'',location.pathname+location.search);enter()}}
+ addEventListener('hashchange',hash);hash();
+ addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.code==='KeyE'){e.preventDefault();enter()}});
+});
+</script>
